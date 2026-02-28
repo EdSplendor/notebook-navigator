@@ -823,21 +823,26 @@ export function useNavigationRootReorder(options: UseNavigationRootReorderOption
         });
     }, [updateSettings]);
 
-    return {
-        reorderableRootFolders,
-        reorderableRootTags,
-        sectionReorderItems,
-        folderReorderItems,
-        tagReorderItems,
-        canReorderSections,
-        canReorderRootFolders,
-        canReorderRootTags,
-        canReorderRootItems,
-        showRootFolderSection,
-        showRootTagSection,
-        resetRootTagOrderLabel,
-        vaultRootDescriptor,
-        handleResetRootFolderOrder,
-        handleResetRootTagOrder
-    };
+return {
+    reorderableRootFolders,
+    reorderableRootTags,
+    reorderableRootTopics: [],
+    sectionReorderItems,
+    folderReorderItems,
+    tagReorderItems,
+    topicReorderItems: [],
+    canReorderSections,
+    canReorderRootFolders,
+    canReorderRootTags,
+    canReorderRootTopics: false,
+    canReorderRootItems: canReorderRootFolders || canReorderRootTags,
+    showRootFolderSection,
+    showRootTagSection,
+    showRootTopicSection: false,
+    resetRootTagOrderLabel: 'Reset tag order',
+    vaultRootDescriptor,
+    handleResetRootFolderOrder,
+    handleResetRootTagOrder
+};
+
 }
