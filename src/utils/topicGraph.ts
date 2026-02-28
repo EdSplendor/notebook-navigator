@@ -33,9 +33,13 @@ import {App, CachedMetadata, MetadataCache, TFile} from 'obsidian';
 // Cache for note counts to avoid recalculation
 let noteCountCache: WeakMap<TopicNode, number> | null = null;
 
-export const SUBSET_RELATIONS = ["subset", "in", "partOf", 'groep', "worksIn", 'decennium', "year", "eeuw", "maand", "stroming", "festival", "genre"]
-export const HAS_TOPIC_RELATIONS = SUBSET_RELATIONS.concat(["hasTopic", "isA", "for", 'with', "voor", "author", "publishedIn", "by", "artiest", "live", "adres"])
-export const TOPIC_TAGS = ["topic", "jaar", "decennium", "maand"]
+// export const SUBSET_RELATIONS = ["subset", "in", "partOf", 'groep', "worksIn", 'decennium', "year", "eeuw", "maand", "stroming", "festival", "genre"]
+// export const HAS_TOPIC_RELATIONS = SUBSET_RELATIONS.concat(["hasTopic", "isA", "for", 'with', "voor", "author", "publishedIn", "by", "artiest", "live", "adres"])
+// export const TOPIC_TAGS = ["topic", "jaar", "decennium", "maand"]
+
+export const SUBSET_RELATIONS = ["parents"]
+export const HAS_TOPIC_RELATIONS = ["parents", "topics"]
+export const TOPIC_TAGS = ["topic"]
 
 /**
  * Clear the note count cache
@@ -65,10 +69,28 @@ export function getTopicNameFromPath(topicPath: string): string {
 }
 
 export function getTopicTags(metadata: CachedMetadata): string[] {
-    if (!metadata || !metadata.tags) {
+    if (!metadata) {
         return [];
     }
-    return metadata.tags?.map(tag => tag.tag) || [];
+
+    const tags: string[] = [];
+
+    // Inline tags (in body)
+    if (metadata.tags) {
+        tags.push(...metadata.tags.map(tag => tag.tag));
+    }
+
+    // Frontmatter tags
+    if (metadata.frontmatter?.tags) {
+        const fmTags = metadata.frontmatter.tags;
+        if (Array.isArray(fmTags)) {
+            tags.push(...fmTags.map(t => typeof t === 'string' && !t.startsWith('#') ? `#${t}` : t));
+        } else if (typeof fmTags === 'string') {
+            tags.push(fmTags.startsWith('#') ? fmTags : `#${fmTags}`);
+        }
+    }
+
+    return tags;
 }
 
 export function getTopicRelations(metadata: CachedMetadata, isTopicNote: boolean = false): string[] {
@@ -84,7 +106,7 @@ export function getTopicRelations(metadata: CachedMetadata, isTopicNote: boolean
                 // Only add topics that are links
                 if (typeof topic === "string" && topic.startsWith('[[') && topic.endsWith(']]')) {
                     topics.push(topic);
-                } 
+                }
             }
             topics = topics.concat(metadata.frontmatter?.[relation] as string[]);
         }
@@ -93,8 +115,21 @@ export function getTopicRelations(metadata: CachedMetadata, isTopicNote: boolean
 }
 
 export function hasTopicTag(tags: string[]): boolean {
-    return tags?.some(tag => TOPIC_TAGS.some(topicTag => tag.contains(topicTag)));
+    if (!tags || tags.length === 0) {
+        return false;
+    }
+
+    return tags.some(tag => {
+        // Normalize: remove # prefix if present, lowercase
+        const normalizedTag = tag.startsWith('#') ? tag.slice(1).toLowerCase() : tag.toLowerCase();
+
+        return TOPIC_TAGS.some(topicTag => {
+            const normalizedTopicTag = topicTag.startsWith('#') ? topicTag.slice(1).toLowerCase() : topicTag.toLowerCase();
+            return normalizedTag === normalizedTopicTag || normalizedTag.startsWith(normalizedTopicTag + '/');
+        });
+    });
 }
+
 
 function traverseTopicsUp(allTopics: Map<string, TopicNode>, topicPath: string, app: App, visitedTopics: Set<string>): TopicNode {
     const topicName = getTopicNameFromPath(topicPath);
@@ -117,7 +152,7 @@ function traverseTopicsUp(allTopics: Map<string, TopicNode>, topicPath: string, 
     if (!file) {
         return topicNode;
     }
-    
+
     const metadata = app.metadataCache.getFileCache(file);
     if (!metadata) {
         return topicNode;
@@ -131,7 +166,7 @@ function traverseTopicsUp(allTopics: Map<string, TopicNode>, topicPath: string, 
     if (!topics) {
         return topicNode;
     }
-    
+
     for (const parentTopic of topics) {
         // Use Obsidian API to resolve the parentTopic as a file path
         const parentFile = app.metadataCache.getFirstLinkpathDest(parentTopic.slice(2, -2).split("|")[0], "");
@@ -247,7 +282,7 @@ export function buildTopicGraphFromDatabase(
                 const topicNode = allTopics.get(topicName);
                 if (topicNode) {
                     topicNode.notesWithTag.add(path);
-                } 
+                }
             }
             // It's possible it cannot be found when a user uses hasTopic, isA, subset, or for for a note that is not a topic
         }
@@ -357,16 +392,16 @@ export function collectTopicFilePaths(node: TopicNode, visitedTopics: Set<string
     }
     visitedTopics.add(node.name);
     const filePaths = new Set<string>();
-    
+
     // Add files from the current node
     node.notesWithTag.forEach(path => filePaths.add(path));
-    
+
     // Recursively add files from all descendants
     for (const child of node.children.values()) {
         const childPaths = collectTopicFilePaths(child, visitedTopics);
         childPaths.forEach(path => filePaths.add(path));
     }
-    
+
     return filePaths;
 }
 
@@ -419,23 +454,23 @@ export function findTopicNodeByPath(graph: Map<string, TopicNode>, topicPath: st
 /**
  * Gets all ancestor topic names for a given topic, choosing the first path when multiple paths exist.
  * Returns the names in order from root to the immediate parent (not including the topic itself).
- * 
+ *
  * @param topicNode - The topic node to get ancestors for
  * @returns Array of ancestor topic names from root to immediate parent
  */
 export function getTopicAncestors(topicNode: TopicNode): string[] {
     const ancestors: string[] = [];
-    
+
     // If no parents, return empty array
     if (topicNode.parents.size === 0) {
         return ancestors;
     }
-    
+
     // Choose the first parent (arbitrary choice when multiple paths exist)
     const firstParent = Array.from(topicNode.parents.values())[0];
     const visitedTopics = new Set<string>();
     visitedTopics.add(firstParent.name);
-    
+
     // Recursively collect ancestors
     function collectAncestors(node: TopicNode) {
         if (node.parents.size > 0) {
@@ -450,9 +485,9 @@ export function getTopicAncestors(topicNode: TopicNode): string[] {
         }
         ancestors.push(node.name);
     }
-    
+
     collectAncestors(firstParent);
-    
+
     return ancestors;
 }
 
@@ -460,18 +495,18 @@ export function getTopicAncestors(topicNode: TopicNode): string[] {
  * Gets all paths from a topic to all root nodes.
  * Returns an array of paths, where each path is an array of topic names from root to the immediate parent.
  * This is useful when a topic has multiple parent paths and you want to reveal/expand all of them.
- * 
+ *
  * @param topicNode - The topic node to get all paths for
  * @returns Array of paths, where each path is an array of ancestor topic names from root to immediate parent
  */
 export function getAllTopicPathsToRoot(topicNode: TopicNode): string[][] {
     const allPaths: string[][] = [];
-    
+
     // If no parents, return empty array (this is a root node)
     if (topicNode.parents.size === 0) {
         return allPaths;
     }
-    
+
     // Recursively collect all paths through each parent
     function collectPathsThroughNode(node: TopicNode, currentPath: string[]): void {
         if (node.parents.size === 0) {
@@ -479,18 +514,18 @@ export function getAllTopicPathsToRoot(topicNode: TopicNode): string[][] {
             allPaths.push([...currentPath]);
             return;
         }
-        
+
         // Recursively explore each parent
         for (const parent of node.parents.values()) {
             collectPathsThroughNode(parent, [parent.name, ...currentPath]);
         }
     }
-    
+
     // Start collection from each parent of the target node
     for (const parent of topicNode.parents.values()) {
         collectPathsThroughNode(parent, [parent.name]);
     }
-    
+
     return allPaths;
 }
 
