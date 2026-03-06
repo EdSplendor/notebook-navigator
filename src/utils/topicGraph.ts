@@ -37,7 +37,7 @@ let noteCountCache: WeakMap<TopicNode, number> | null = null;
 // export const HAS_TOPIC_RELATIONS = SUBSET_RELATIONS.concat(["hasTopic", "isA", "for", 'with', "voor", "author", "publishedIn", "by", "artiest", "live", "adres"])
 // export const TOPIC_TAGS = ["topic", "jaar", "decennium", "maand"]
 
-export const SUBSET_RELATIONS = ["parents"]
+export const SUBSET_RELATIONS = ["parents", "isA"]
 export const HAS_TOPIC_RELATIONS = ["parents", "topics"]
 export const TOPIC_TAGS = ["topic"]
 
